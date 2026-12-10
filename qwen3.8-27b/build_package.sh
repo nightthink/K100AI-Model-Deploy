@@ -83,6 +83,10 @@ build_one(){
       cp "$P/hip-agent-filter/prebuilt/dlhook2.so" "$ROOT/dlhook2.so";;
     09|10|11|12)
       cp -r "$HERE/quant" "$ROOT/quant";;
+    20)   # BW100四卡：固定模型农场、许可及对应历史实测资料
+      cp -r "$P/model-1m-farm" "$ROOT/patches/model-1m-farm"
+      cp "$HERE/../LICENSE" "$HERE/../THIRD_PARTY_NOTICES.md" "$ROOT/"
+      cp -r "$HERE/../bench/20-bw100-20261210" "$ROOT/docs/20-bw100-20261210";;
     15)   # 0.5.18 基版 · TP4：1M 农场 + repair.py 提取件（0.5.18 上游未修 gfx928 paged-varlen）
       cp -r "$P/model-1m-farm" "$ROOT/patches/model-1m-farm"
       cp -r "$P/repair-from-0512" "$ROOT/patches/repair-from-0512";;
@@ -99,10 +103,12 @@ build_one(){
   esac
 
   # 包根 README：一句话 + 指向线内 README
+  local ASSET_NOTE="除 **镜像** 与 **模型权重**（首次拉起自动获取）外自包含，目录中立。"
+  [ "$NN" != 20 ] || ASSET_NOTE="镜像与固定revision模型权重须按线内说明预先准备；其余运行附件随包提供，不自动下载main分支。"
   cat > "$ROOT/README.md" <<EOF
 # q38-kit-$NN（拉起包 · 一线一包）
 
-本包只含 **$CFG** 这一条配置线。除 **镜像** 与 **模型权重**（首次拉起自动获取）外自包含，目录中立。
+本包只含 **$CFG** 这一条配置线。$ASSET_NOTE
 
 \`\`\`bash
 bash up.sh              # 拉起（体检→S1机器准备→S2..S8→真实请求冒烟）

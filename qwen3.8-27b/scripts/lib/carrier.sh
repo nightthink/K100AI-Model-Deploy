@@ -20,10 +20,13 @@ if [ "$CARRIER" = "docker" ]; then
   carrier_exitcode(){ $_D inspect -f '{{.State.ExitCode}}' "$1" 2>/dev/null || echo -1; }
   carrier_logs(){ $_D logs "$1" 2>&1 | tr '\r' '\n'; }
   # 本实例在宿主上的 PID 集合（用于算「哪些 KFD 上下文是我的」）
-  carrier_pids(){ $_D inspect -f '{{.State.Pid}}' "$1" 2>/dev/null | grep -v '^0$'; }
-  carrier_unmanage(){ $_D update --restart=no "$1" >/dev/null 2>&1 || true; }
-  carrier_stop(){ $_D stop -t "${2:-60}" "$1" >/dev/null 2>&1 || true; }
-  carrier_remove(){ $_D rm "$1" >/dev/null 2>&1 || true; }
+  carrier_pids(){
+    local rows; rows=$($_D top "$1" -eo pid 2>/dev/null) || return 1
+    printf '%s\n' "$rows" | grep -E '^[[:space:]]*[0-9]+[[:space:]]*$' | tr -d ' '
+  }
+  carrier_unmanage(){ $_D update --restart=no "$1" >/dev/null 2>&1; }
+  carrier_stop(){ $_D stop -t "${2:-60}" "$1" >/dev/null 2>&1; }
+  carrier_remove(){ $_D rm "$1" >/dev/null 2>&1; }
 
 # ---- 裸机载体（骨架；换 NVIDIA 直接起 vLLM 时用）--------------------------
 elif [ "$CARRIER" = "bare" ]; then

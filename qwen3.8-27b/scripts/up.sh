@@ -63,9 +63,9 @@ PFX="01ma.cli-model-svc-"          # ★ 本流程所有运行时产物的识别
 #   在无 GPU 机器上直接 source 验证。本处只负责加载与调用，不复制其逻辑。
 #   ★ 不提供任何「跳过驱动/设备检查」的开关——模块可测是因为它本身不依赖那些前提。
 CONTRACT_LOADED=0
-# 四动作用于 01/13 及要求 Worker 身份的 17/18/19；其余线保留旧入口。
+# 四动作用于 01/13 及要求 Worker 身份的 17/18/19/20；其余线保留旧入口。
 _contract_line=$(cut -c1-2 "$HERE/.primary" 2>/dev/null || true)
-if [[ "$_contract_line" = 01 || "$_contract_line" = 13 || "$_contract_line" = 17 || "$_contract_line" = 18 || "$_contract_line" = 19 ]] && [ -f "$HERE/common/contract.sh" ]; then
+if [[ "$_contract_line" = 01 || "$_contract_line" = 13 || "$_contract_line" = 17 || "$_contract_line" = 18 || "$_contract_line" = 19 || "$_contract_line" = 20 ]] && [ -f "$HERE/common/contract.sh" ]; then
   . "$HERE/common/contract.sh"
   [ -f "$HERE/common/lifecycle.sh" ] && . "$HERE/common/lifecycle.sh"
   CONTRACT_LOADED=1
@@ -315,11 +315,22 @@ do_restart(){
     fi
   fi
   $DOCKER inspect "$_t" >/dev/null 2>&1 || { echo "✗ 未找到实例 $_t"; return 1; }
+  if [ "${CONTRACT_LOADED:-0}" = 1 ] && ! ct_owned_proof "$_t"; then
+    emit $ST_AMBIGUOUS AMBIGUOUS "实例归属无法证明，拒绝重启" \
+      "HOLDER=$_t" "DETAIL=${CT_OWN_WHY:-unknown}"
+    return $ST_AMBIGUOUS
+  fi
   g=$($DOCKER inspect "$_t" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -oP 'HIP_VISIBLE_DEVICES=\K.*' | head -1)
   p=$($DOCKER inspect "$_t" --format '{{join .Config.Cmd " "}}' 2>/dev/null | grep -oE '\-\-port [0-9]+' | grep -oE '[0-9]+$')
   [ -n "$g" ] && [ -n "$p" ] || { echo "✗ 还原不出卡组/端口（g=[$g] p=[$p]），拒绝重启"; return 1; }
   echo "  重启 $_t —— 卡组 $g、端口 $p（取自容器实况，无需重报）"
-  $DOCKER rm -f "$_t" >/dev/null 2>&1 && echo "  已停 $_t"
+  if [ "${CONTRACT_LOADED:-0}" = 1 ]; then
+    local stop_rc=0
+    do_stop_safe "PORT=$p" "NAME=$_t" || stop_rc=$?
+    [ "$stop_rc" = "$ST_STOPPED" ] || return "$stop_rc"
+  else
+    $DOCKER rm -f "$_t" >/dev/null 2>&1 && echo "  已停 $_t"
+  fi
   sleep 3
   echo "  ── 重新拉起（走完整 S1..S8）──"
   exec bash "$0" GPUS="$g" PORT="$p" NAME="$_t"
@@ -738,11 +749,20 @@ menu(){
 #   按 PORT= 或 LAUNCH_ID= 解析快照，只停「标签 + 快照互证」属本包的容器。
 #   遇同名/同端口未知资源一律失败关闭，绝不按名称前缀全删。
 do_stop_safe(){
-  local want="" wlid=""
-  for _a in "$@"; do case "$_a" in PORT=*) want="${_a#PORT=}";; LAUNCH_ID=*) wlid="${_a#LAUNCH_ID=}";; esac; done
+  local want="" wlid="" target=""
+  for _a in "$@"; do case "$_a" in PORT=*) want="${_a#PORT=}";; LAUNCH_ID=*) wlid="${_a#LAUNCH_ID=}";; NAME=*) target="${_a#NAME=}";; esac; done
   [ "${CONTRACT_LOADED:-0}" = 1 ] || { do_stop "$NUM" "$@"; return 0; }
   local line pkg; line="$(echo "$CFGNAME" | cut -c1-2)"; pkg="$(awk '{print $2}' "$HERE/VERSION" 2>/dev/null)"
   local ports="" p n lid iid stopped=0
+  # 自动重建/迁移已定位旧实例；保留该目标，避免同端口历史残留改变停止对象。
+  if [ -n "$target" ]; then
+    if ! ct_owned_proof "$target" "$want"; then
+      emit $ST_AMBIGUOUS AMBIGUOUS "指定资源归属无法证明，拒绝停止" \
+        "HOLDER=$target" "REASON=stop_unknown_ownership" "DETAIL=${CT_OWN_WHY:-unknown}"
+      return $ST_AMBIGUOUS
+    fi
+    want="$CT_OWN_PORT"
+  fi
   if [ -n "$want" ]; then ports="$want"
   elif [ -n "$wlid" ]; then
     for f in "$(lc_dir)"/snapshot-*.json; do [ -f "$f" ] || continue
@@ -753,9 +773,11 @@ do_stop_safe(){
     for f in "$(lc_dir)"/snapshot-*.json; do [ -f "$f" ] || continue
       ports="$ports $(sed -n 's/.*"port":"\([^"]*\)".*/\1/p' "$f"|head -1)"; done
   fi
+  # 复用既有S9，不另建按名称强制删除或资源等待流程。
+  . "$HERE/lib/stages.sh" || return $ST_FAILED
   for p in $ports; do
     [ -z "$p" ] && continue
-    n=$(_by_port "$p" 2>/dev/null || true)
+    n="$target"; [ -n "$n" ] || n=$(_by_port "$p" 2>/dev/null || true)
     # ★ 与复用/核验/清理同一把尺子：publisher+package_id+line+快照 launch_id 全等才停。
     if [ -n "$n" ] && ! ct_owned_proof "$n" "$p"; then
       emit $ST_AMBIGUOUS AMBIGUOUS "端口 $p 上的资源归属无法证明，拒绝停止，需人工干预（R32）" \
@@ -769,18 +791,29 @@ do_stop_safe(){
       return $ST_AMBIGUOUS
     fi
     # Worker 停止之前可能刚创建容器；终止启动链后重新发现、互证，再定点删除。
-    n=$(_by_port "$p" 2>/dev/null || true)
+    if [ -n "$target" ]; then
+      n=""; carrier_exists "$target" && n="$target"
+    else
+      n=$(_by_port "$p" 2>/dev/null || true)
+    fi
     if [ -n "$n" ]; then
       if ! ct_owned_proof "$n" "$p"; then
         emit $ST_AMBIGUOUS AMBIGUOUS "停止期间出现归属不明的资源，拒绝删除" \
           "HOLDER=$n" "PORT=$p" "DETAIL=${CT_OWN_WHY:-unknown}"
         return $ST_AMBIGUOUS
       fi
-      if ! $DOCKER rm -f "$n" >/dev/null 2>&1; then
-        emit $ST_FAILED FAILED "容器停止失败，不能回报 STOPPED" "HOLDER=$n" "PORT=$p"
+      if ! stage9_teardown "$n" "${STOP_TIMEOUT:-300}"; then
+        emit $ST_FAILED FAILED "S9停止或资源归还未完成，不能回报 STOPPED" "HOLDER=$n" "PORT=$p"
         return $ST_FAILED
       fi
       echo "  已停（归属已互证）: $n"; stopped=$((stopped+1))
+    else
+      # 首次停止后容器可能已消失，重试仍须拒绝把孤儿KFD当成他者基线。
+      local baseline; baseline=$(kfd_others "") || return $ST_FAILED
+      if ! stage9_wait_resources "${STOP_TIMEOUT:-300}" "$baseline"; then
+        emit $ST_FAILED FAILED "S9仍有资源未归还，不能回报 STOPPED" "PORT=$p"
+        return $ST_FAILED
+      fi
     fi
     if [ -n "$lid" ]; then
       iid=$(lc_new_id)
@@ -999,7 +1032,9 @@ contract_resolve(){ # $1=port $2=gpus  → 0 可继续新建；非 0 = 已回报
                 "NAME=$c" "PORT=$port" "LAUNCH_ID=$clid" "REASON=$why"; CT_EXIT=$ST_STARTING; return 99;;
       RECREATE)
               echo "  · FAILED 残留经标签+快照互证属本包，清理后新建 launch_id（R27）"
-              $DOCKER rm -f "$c" >/dev/null 2>&1 || true;;
+              local _stop_rc
+              do_stop_safe "PORT=$cp" "NAME=$c"; _stop_rc=$?
+              [ "$_stop_rc" = "$ST_STOPPED" ] || { CT_EXIT=$_stop_rc; return 99; };;
       MIGRATE_PORT)
               # ★ 两步，次序不能颠倒（R28.1）：
               #   第一步（上方）旧实例已按**它自己的端口**快照互证属本包；
@@ -1013,7 +1048,9 @@ contract_resolve(){ # $1=port $2=gpus  → 0 可继续新建；非 0 = 已回报
                 CT_EXIT=$ST_PORT_BUSY; return 99
               fi
               echo "  · 换端口（R28）：新端口 $port 两项体检均空闲，定点停旧 $c（launch_id=$CT_OWN_LID，旧端口 $CT_OWN_PORT）"
-              $DOCKER rm -f "$c" >/dev/null 2>&1 || true;;
+              local _stop_rc
+              do_stop_safe "PORT=$cp" "NAME=$c"; _stop_rc=$?
+              [ "$_stop_rc" = "$ST_STOPPED" ] || { CT_EXIT=$_stop_rc; return 99; };;
       FAIL)   local code=$ST_GPU_BUSY
               case "$why" in unknown_ownership) code=$ST_AMBIGUOUS;; esac
               emit $code "$(case $code in $ST_AMBIGUOUS) echo AMBIGUOUS;; *) echo GPU_BUSY;; esac)" \
@@ -1046,7 +1083,7 @@ if [ -f "$HERE/.primary" ]; then
   case "$_action" in
     status) shift; do_status "$NUM" "$@"; exit 0;;
     stop)   shift; do_stop_safe "$@"; exit $?;;
-    restart) shift; do_restart "$@"; exit 0;;
+    restart) shift; do_restart "$@"; exit $?;;
     # ★ logs/benchmark 必须同样 exit —— 少一个 exit 0 就会掉进下方拉起主流程，
     #   带着 PORT= 去做「幂等预清」，把该端口上的实例删掉再重拉。
     #   2026-09-17 实机验收就栽在这里：一个缺失的 exit 0 连锁导致 5 项失败。
