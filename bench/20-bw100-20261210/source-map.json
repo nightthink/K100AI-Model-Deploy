@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "measured": {
+    "kit_version": "q38-kit-20 20261207-g4fbfffd-db76c07881885",
+    "manifest_sha256": "9d21df64840fcd2b64fa0afe3ac1cc550619860a4c664168f54a05b19bfe0a92",
+    "source_snapshot_sha256": "9b7a83cb4885d420882fac74d0a2ec4ac13d3cdd5293b33557941f7c83045c24",
+    "command_sha256": "755b89ee0b2b22821455d2b6902614ee28fde7b03fb6e6811b8d674b94d89bda",
+    "standard_load_sha256": "0d52cdaa593c92c555a581652b9861b35b15ffddfa15c7b81d94f0aa49f627f3",
+    "image": "harbor.sourcefind.cn:5443/hcu/admin/base/sglang@sha256:a19a5f25ef700c8fc8f830402eb23dd698a21fc3de49b3652c78391ad177bdd7",
+    "model_revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+    "cycles": 2,
+    "samples": 111
+  },
+  "data_files": {
+    "standard/report.md": "02848d5dd99a0254c7f02bacac8bcb75814c84e1dcc1f544174ecb878a6ad710",
+    "standard/rounds.jsonl": "3c34f927a02db71e03ba0d30f8c0ab7f43ae3babc3f70d34107135ef47de9c5b"
+  },
+  "runtime_files": {
+    "20-A-sglang0518-bw100-tp4/serve.sh": "eb8eb560c963538494e3cb65a72cad3005a034813aa8cd55b26686ef6bbcafa9",
+    "20-A-sglang0518-bw100-tp4/runtime_check.py": "5190e598c161af83c75a2a24d9f3ada0f0dc9f1c81c955e673679b401cc4c58e",
+    "20-A-sglang0518-bw100-tp4/gfx928_compat.py": "6265eada5743c6d20f6abe54dfcfcb568cad1976b9969fc40c9983262c8f8af3",
+    "20-A-sglang0518-bw100-tp4/model-manifest.json": "b6286485179ff95e6dd7ce5549e02f08114f6dafc4341e37d33530b814b14ae8"
+  },
+  "farm_files": {
+    "patches/model-1m-farm/README.md": "4f67f2670d2735fa3a24f5ef6fece6a0f1f32a9d18c3556532533a9eeecb48d2",
+    "patches/model-1m-farm/config.json": "7ac63092bd810c86db0cd67aaa3a1f5ea4cf7668f135f8cf91717a217e3182e3",
+    "patches/model-1m-farm/mk_1m_farm.sh": "29bde4bd8efbbcd98b4edb885c625830e3b768a855866717885d2211db3657c5",
+    "patches/model-1m-farm/yarn_override.json": "32d38108f3465f9e6ca989e004d3827c20f4a480c87bc246c1efe5ceeddf3d45"
+  },
+  "shared_exact_files": {
+    "common/contract.sh": "cc0e2a0bf03a8f308f62b79c9469cca9ed9713a2ddb68090bf6f7c7179de88ba",
+    "common/lifecycle.sh": "6b3e37ad8cb6dcd55eac57df47d0ce396e64c6d9c6e303ab2d9e1720ef2a82fb",
+    "common/ensure_ready.sh": "e3359c2c778c3537f71a242e7681a4f8f5413502a0cb03d3b67bfecd5786c988",
+    "common/fetch_hf_model.sh": "77269e6bc58ea6d5dc32e90e37de938a0ed80c8693a45b69466c0ec971456be8",
+    "common/machine_prep.sh": "82f67b939952b4cfe5aee56f3d60f60706afbb4223a4bd26ac73cfaab900c8ea",
+    "common/preflight_acs.sh": "998a3dcf09e0e881fae631201f6360863fe0e46beac7b427a91d8da179a74182",
+    "lib/carrier.sh": "ab72c6220d4b75ac264b4393334dcf867eaa4b03d8453b151ad0faf0b21f5d14",
+    "lib/stages.sh": "5fdcbc81ec9e6a6b078cde16c308f03dd3c20d58af41f8ddcf19bda82b2b02e2"
+  },
+  "license_header_only_files": {
+    "common/numa_bind.sh": "5f3a9b0125993dd8ecb6422530d41e4d953a923e7f8b4a451ea48361118ea519",
+    "patches/acs_clear_all.sh": "e43d29da67acc882fd752901b7293e8f09fce0eea8845025ddd45fb15def82a2",
+    "bench/standard_load.py": "0d52cdaa593c92c555a581652b9861b35b15ffddfa15c7b81d94f0aa49f627f3"
+  },
+  "comment_only_files": ["common/launch.sh"],
+  "stop_function_correspondence": ["do_stop_safe", "do_restart", "contract_resolve"],
+  "whole_public_package_is_measured_archive": false,
+  "public_package_onsite_retest_completed": false,
+  "a3_final_assurance_passed": false
+}

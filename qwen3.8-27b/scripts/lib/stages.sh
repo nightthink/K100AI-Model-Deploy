@@ -172,9 +172,10 @@ stage8_attest(){
 stage9_teardown(){
   local name="$1"
   _say "S9 收尾 $(carrier_name "$name")"
-  local base; base=$(kfd_others "$name")
-  carrier_unmanage "$name"; carrier_stop "$name" 60; carrier_remove "$name"
-  stage9_wait_resources "${2:-300}" "$base"
+  local base mine=""; base=$(kfd_others "$name") || return 1
+  if carrier_alive "$name"; then mine=$(carrier_pids "$name") || return 1; fi
+  carrier_unmanage "$name" && carrier_stop "$name" 60 && carrier_remove "$name" || return 1
+  stage9_wait_resources "${2:-300}" "$base" "$mine"
 }
 # 资源归还判据属于**硬件/驱动维度**，与载体无关。
 # ★ 2026-08-27 修：原来等「全机 KFD 上下文归零」是错的 —— 同机可能有别的
@@ -183,11 +184,13 @@ stage9_teardown(){
 #   正确判据：**本实例的上下文消失**，而不是全机归零。
 #   基线由调用方传入（清理前的计数），归还即「回落到基线」。
 stage9_wait_resources(){
-  local wait_s="${1:-300}" baseline="${2:-0}" t0=$SECONDS
-  local now
+  local wait_s="${1:-300}" baseline="${2:-0}" mine="${3:-}" t0=$SECONDS
+  local now pids pid pending
   while [ $((SECONDS-t0)) -lt "$wait_s" ]; do
-    now=$(ls /sys/class/kfd/kfd/proc/ 2>/dev/null | wc -l)
-    if [ "$now" -le "$baseline" ]; then
+    pids=" $(ls /sys/class/kfd/kfd/proc/ 2>/dev/null | tr '\n' ' ') "
+    now=$(wc -w <<<"$pids"); pending=0
+    for pid in $mine; do case "$pids" in *" $pid "*) pending=1;; esac; done
+    if [ "$now" -le "$baseline" ] && [ "$pending" = 0 ]; then
       [ "$baseline" -gt 0 ] && _say "  ✓ 本实例资源已归还（KFD $now，同机他者基线 $baseline）" \
                             || _say "  ✓ 显存已归还"
       return 0
@@ -198,8 +201,15 @@ stage9_wait_resources(){
 }
 # 数一下「不属于本实例」的 KFD 上下文，作为归还基线
 kfd_others(){
-  local name="$1" mine total
-  total=$(ls /sys/class/kfd/kfd/proc/ 2>/dev/null | wc -l)
-  mine=$(carrier_alive "$name" 2>/dev/null && carrier_pids "$name" 2>/dev/null | wc -l || echo 0)
-  echo $(( total > mine ? total - mine : 0 ))
+  local name="$1" mine="" pid count=0
+  if [ -n "$name" ] && carrier_alive "$name" 2>/dev/null; then
+    mine=$(carrier_pids "$name") || return 1
+  fi
+  mine=" $(tr '\n' ' ' <<<"$mine") "
+  for pid in $(ls /sys/class/kfd/kfd/proc/ 2>/dev/null); do
+    # 孤儿不算合法他者；容器退出后重试停止仍必须等它消失。
+    [ -d "/proc/$pid" ] || continue
+    case "$mine" in *" $pid "*) ;; *) count=$((count+1));; esac
+  done
+  echo "$count"
 }

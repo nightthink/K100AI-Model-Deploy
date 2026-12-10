@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: Copyright (c) 2026 DaoTechAi Team. All rights reserved.
 # ============================================================================
 # 按参与的 GPU 列表推导 docker 的 NUMA 绑定参数（--cpuset-cpus / --cpuset-mems）

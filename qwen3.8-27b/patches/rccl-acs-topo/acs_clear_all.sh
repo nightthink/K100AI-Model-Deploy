@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LicenseRef-Proprietary
+# SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: Copyright (c) 2026 DaoTechAi Team. All rights reserved.
 # ============================================================================
 # 清除全机 PCIe 桥的 ACS 控制位（两个 socket 全覆盖，卡 0-7 任意组合均受益）
